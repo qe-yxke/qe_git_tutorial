@@ -1,0 +1,52 @@
+@import "tailwindcss";
+@import "highlight.js/styles/vs2015.css";
+
+@theme {
+  /* VS Code dark theme palette */
+  --color-vscode-bg:             #1e1e1e;
+  --color-vscode-surface:        #252526;
+  --color-vscode-activity:       #333333;
+  --color-vscode-border:         #2b2b2b;
+  --color-vscode-border-soft:    #3c3c3c;
+  --color-vscode-hover:          #2a2d2e;
+  --color-vscode-selected:       #37373d;
+  --color-vscode-text:           #cccccc;
+  --color-vscode-accent:         #4d4868;
+  --color-vscode-accent-hover:   #5a547a;
+  --color-vscode-status-bar:     #007acc;
+  --color-vscode-overlay:          #1a1a2e;
+  --color-vscode-overlay-accent:   #7c6fcd;
+
+  /* Structural / shell */
+  --color-vscode-shell:            #181818;
+  --color-vscode-canvas:           #141414;
+
+  /* Tutorial overlay chrome */
+  --color-vscode-tutorial-track:   #2b2b4a;
+  --color-vscode-tutorial-mid:     #3a3a5a;
+  --color-vscode-tutorial-surface: #2a2a3a;
+  --color-vscode-tutorial-hover:   #333350;
+
+  /* Context-menu / modal chrome */
+  --color-vscode-menu-hover:       #094771;
+  --color-vscode-menu-border:      #454545;
+
+  /* Tutorial overlay text */
+  --color-vscode-overlay-heading:  #b8aef0;
+}
+
+body {
+  margin: 0;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+}
+
+/* Override hljs container styles — we supply our own background and sizing */
+.hljs {
+  background: transparent !important;
+  padding: 0 !important;
+  color: inherit;
+}
