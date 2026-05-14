@@ -36,15 +36,16 @@ export default {
     },
     {
       title: 'Commit on the Branch',
-      content:
-        "You're now on the \"feature\" branch. Any commits you make here will not affect main at all. Stage the files and commit them just like you did in Level 1.",
-      action: "Stage the files and create a commit. Make sure you're on the feature branch.",
+      content: (state) =>
+        `You're now on the "${state.currentBranch}" branch. Any commits you make here will not affect main at all. Stage the files and commit them just like you did in Level 1.`,
+      action: (state) =>
+        `Stage the files and create a commit. Make sure you're on the ${state.currentBranch} branch.`,
       trigger: (s) => s.showCommitToast && s.currentBranch !== 'main',
     },
     {
       title: 'Branches in the Graph',
-      content:
-        'Look at the graph — your new commit has the "feature" label, and "main" still points to the previous commit. They\'ve diverged. In a real workflow you\'d open a Pull Request on GitHub so a teammate can review your feature branch before merging it into main.',
+      content: (state) =>
+        `Look at the graph — your new commit has the "${state.currentBranch}" label, and "main" still points to the previous commit. They've diverged. In a real workflow you'd open a Pull Request on GitHub so a teammate can review your feature branch before merging it into main.`,
     },
   ],
 };

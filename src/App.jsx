@@ -29,6 +29,26 @@ import { highlightCode } from './utils/highlight.js';
 import { FILE_CONTENTS, COMMITTED_CONTENTS, LEVEL_FILE_CONTENTS, ALL_PROJECT_FILES } from './data/files.js';
 import { BASE_HISTORY } from './data/history.js';
 
+// ─── Persistence ─────────────────────────────────────────────────────────────
+
+const STORAGE_KEY = 'git-tutorial-progress';
+
+const loadProgress = () => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return null;
+};
+
+// ─── Branch name validation ──────────────────────────────────────────────────
+
+const isValidBranchName = (name) =>
+  !/\s/.test(name) && !/\.\./.test(name) && !/[~^:?*\[\\]/.test(name) &&
+  !name.startsWith('-') && !name.startsWith('.') &&
+  !name.endsWith('.') && !name.endsWith('.lock') && !name.endsWith('/') &&
+  name !== '@';
+
 // ─── Branch label ────────────────────────────────────────────────────────────
 
 const BRANCH_STYLES = {
@@ -81,10 +101,13 @@ const getTypeFromName = (name) => {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 const App = () => {
-  const [currentLevel, setCurrentLevel] = useState(0);
-  const [currentStep,  setCurrentStep]  = useState(0);
+  const [saved] = useState(loadProgress);
+
+  const [currentLevel, setCurrentLevel] = useState(saved?.currentLevel ?? 0);
+  const [currentStep,  setCurrentStep]  = useState(saved?.currentStep ?? 0);
 
   const [gitState, dispatchGit] = useReducer(gitReducer, undefined, () => {
+    if (saved?.gitState) return saved.gitState;
     const s = cloneInitialState(LEVELS[0].initialState);
     return { ...initialGitState, ...s, stagedFiles: [] };
   });
@@ -99,17 +122,30 @@ const App = () => {
   const [contextMenu,     setContextMenu]     = useState(null);
   const [branchInput,     setBranchInput]     = useState(null);
   const [branchName,      setBranchName]      = useState('');
+  const [branchError,     setBranchError]     = useState('');
+  const [commitShake,     setCommitShake]     = useState(false);
 
   // ── New state for explorer & sandbox ────────────────────────────────────────
-  const [activeView,       setActiveView]       = useState('sourceControl'); // 'sourceControl' | 'explorer'
-  const [openFile,         setOpenFile]         = useState(null);            // file open in viewer/editor tab
-  const [sandboxMode,      setSandboxMode]      = useState(false);
-  const [sandboxBaseIds,   setSandboxBaseIds]   = useState([]);
-  const [fileContents,     setFileContents]     = useState({ ...FILE_CONTENTS, ...(LEVEL_FILE_CONTENTS[LEVELS[0].id] ?? {}) });
-  const [originalContents, setOriginalContents] = useState({ ...FILE_CONTENTS });
-  const [projectFiles,     setProjectFiles]     = useState([...ALL_PROJECT_FILES]);
+  const [activeView,       setActiveView]       = useState(saved?.activeView ?? 'sourceControl');
+  const [openFile,         setOpenFile]         = useState(null);
+  const [sandboxMode,      setSandboxMode]      = useState(saved?.sandboxMode ?? false);
+  const [sandboxBaseIds,   setSandboxBaseIds]   = useState(saved?.sandboxBaseIds ?? []);
+  const [fileContents,     setFileContents]     = useState(saved?.fileContents ?? { ...FILE_CONTENTS, ...(LEVEL_FILE_CONTENTS[LEVELS[0].id] ?? {}) });
+  const [originalContents, setOriginalContents] = useState(saved?.originalContents ?? { ...FILE_CONTENTS });
+  const [projectFiles,     setProjectFiles]     = useState(saved?.projectFiles ?? [...ALL_PROJECT_FILES]);
 
   const highlightPreRef = useRef(null);
+
+  // ── Persist progress to localStorage ────────────────────────────────────────
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        currentLevel, currentStep, gitState,
+        sandboxMode, sandboxBaseIds,
+        fileContents, originalContents, projectFiles, activeView,
+      }));
+    } catch {}
+  }, [currentLevel, currentStep, gitState, sandboxMode, sandboxBaseIds, fileContents, originalContents, projectFiles, activeView]);
 
   const level            = LEVELS[currentLevel];
   const features         = sandboxMode
@@ -229,7 +265,12 @@ const App = () => {
   };
 
   const handleCommit = () => {
-    if (!commitMessage || stagedFiles.length === 0) return;
+    if (stagedFiles.length === 0) return;
+    if (!commitMessage.trim()) {
+      setCommitShake(true);
+      setTimeout(() => setCommitShake(false), 500);
+      return;
+    }
     const newId = Math.random().toString(36).slice(2, 10);
     const dot = currentBranch === 'main' ? 'bg-blue-400' : 'bg-green-400';
     let snapshot = null;
@@ -263,6 +304,7 @@ const App = () => {
   const handleOpenBranchInput = () => {
     setBranchInput({ commitId: contextMenu.commit.id });
     setBranchName('feature');
+    setBranchError('');
     setContextMenu(null);
   };
 
@@ -293,7 +335,12 @@ const App = () => {
   const handleConfirmBranch = () => {
     const name = branchName.trim();
     if (!name) return;
-    const headId = branchHeads[currentBranch] ?? history[0]?.id;
+    if (!isValidBranchName(name)) {
+      setBranchError('Invalid branch name. Avoid spaces and special characters like ~ ^ : ? * [ \\');
+      return;
+    }
+    setBranchError('');
+    const headId = branchInput.commitId;
     dispatchGit({ type: 'CONFIRM_BRANCH', name, headId });
     setBranchInput(null);
     setBranchName('');
@@ -468,10 +515,10 @@ const App = () => {
                 className="w-full bg-vscode-surface text-white text-xs p-2 rounded border border-vscode-border-soft focus:border-vscode-accent outline-none resize-none h-20"
               />
 
-              <div className="flex w-full">
+              <div className={`flex w-full ${commitShake ? 'animate-shake' : ''}`}>
                 <button
                   onClick={handleCommit}
-                  className={`flex-1 bg-vscode-accent hover:bg-vscode-accent-hover text-white text-xs py-1.5 font-semibold flex items-center justify-center rounded-l border-r border-vscode-border-soft transition-colors ${stagedFiles.length === 0 ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`flex-1 bg-vscode-accent hover:bg-vscode-accent-hover text-white text-xs py-1.5 font-semibold flex items-center justify-center rounded-l border-r border-vscode-border-soft transition-colors ${stagedFiles.length === 0 || !commitMessage.trim() ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
                   <Check size={16} className="mr-1" /> Commit
                 </button>
@@ -479,6 +526,9 @@ const App = () => {
                   <ChevronDown size={14} className="text-white" />
                 </button>
               </div>
+              {commitShake && (
+                <span className="text-[11px] text-red-400 -mt-1">Please enter a commit message.</span>
+              )}
 
               {features.remote && (
                 <button
@@ -952,12 +1002,12 @@ const App = () => {
                     </span>
                   </div>
 
-                  <p className="text-sm leading-relaxed text-gray-300 mb-4">{stepData.content}</p>
+                  <p className="text-sm leading-relaxed text-gray-300 mb-4">{typeof stepData.content === 'function' ? stepData.content({ currentBranch }) : stepData.content}</p>
 
                   {stepData.action && (
                     <div className="flex items-start bg-[#0f2a3a] border border-[#1e4a6a] rounded-lg px-4 py-3 mb-5">
                       <span className="text-[11px] text-[#60b8e0] font-semibold uppercase tracking-wide mr-3 shrink-0 mt-0.5">Your turn:</span>
-                      <span className="text-sm text-[#a0d4f0]">{stepData.action}</span>
+                      <span className="text-sm text-[#a0d4f0]">{typeof stepData.action === 'function' ? stepData.action({ currentBranch }) : stepData.action}</span>
                     </div>
                   )}
 
@@ -974,8 +1024,8 @@ const App = () => {
                         {steps.map((_, i) => (
                           <button
                             key={i}
-                            onClick={() => i < currentStep ? goBack(i) : setCurrentStep(i)}
-                            className={`w-2 h-2 rounded-full transition-colors ${i === currentStep ? 'bg-vscode-overlay-accent' : i < currentStep ? 'bg-vscode-accent hover:bg-vscode-accent-hover' : 'bg-vscode-tutorial-track'}`}
+                            onClick={() => { if (i < currentStep) goBack(i); }}
+                            className={`w-2 h-2 rounded-full transition-colors ${i === currentStep ? 'bg-vscode-overlay-accent' : i < currentStep ? 'bg-vscode-accent hover:bg-vscode-accent-hover cursor-pointer' : 'bg-vscode-tutorial-track cursor-default'}`}
                           />
                         ))}
                       </div>
@@ -1124,14 +1174,17 @@ const App = () => {
             <input
               autoFocus
               value={branchName}
-              onChange={(e) => setBranchName(e.target.value)}
+              onChange={(e) => { setBranchName(e.target.value); setBranchError(''); }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleConfirmBranch();
                 if (e.key === 'Escape') setBranchInput(null);
               }}
               placeholder="Branch name..."
-              className="w-full bg-transparent text-white text-sm px-4 py-3 outline-none placeholder-gray-600"
+              className={`w-full bg-transparent text-white text-sm px-4 py-3 outline-none placeholder-gray-600 ${branchError ? 'text-red-300' : ''}`}
             />
+            {branchError && (
+              <div className="px-4 py-1.5 text-[11px] text-red-400 bg-red-900/20">{branchError}</div>
+            )}
             <div className="flex justify-end gap-2 px-4 py-2 border-t border-vscode-border-soft bg-vscode-bg">
               <button onClick={() => setBranchInput(null)} className="text-xs text-gray-400 hover:text-white px-3 py-1 rounded border border-vscode-border-soft hover:border-vscode-accent-hover transition-colors">
                 Cancel
